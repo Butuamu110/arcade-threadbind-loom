@@ -1,0 +1,51 @@
+{
+  "style": "bold",
+  "files": {
+    "1-cover.jpg": {
+      "mean": 121.4,
+      "contrast": 60.5,
+      "density": 0.801,
+      "w": 1280,
+      "h": 720
+    },
+    "2-title.jpg": {
+      "mean": 178.9,
+      "contrast": 79.8,
+      "density": 0.735,
+      "w": 1280,
+      "h": 720
+    },
+    "3-choice.jpg": {
+      "mean": 123.3,
+      "contrast": 95.6,
+      "density": 0.501,
+      "w": 1280,
+      "h": 720
+    },
+    "4-end.jpg": {
+      "mean": 169.6,
+      "contrast": 86.3,
+      "density": 0.753,
+      "w": 1280,
+      "h": 720
+    }
+  },
+  "playtest": {
+    "before": {
+      "state": "playing",
+      "score": 0,
+      "sprites": 8
+    },
+    "looped": {
+      "loops": 1,
+      "trapped": 1
+    },
+    "after": {
+      "state": "playing",
+      "score": 203,
+      "sprites": 7,
+      "combo": 1
+    }
+  },
+  "playing": true
+}
