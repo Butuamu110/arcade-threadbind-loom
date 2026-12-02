@@ -1,70 +1,79 @@
-// Keyboard + mouse input for THREADBIND LOOM.
-// The needle follows the mouse; holding the left button lays thread.
-// SPACE (or right click) cinches a closed loop. Keys are edge-triggered:
-// `pressed` is true only on the frame the key went down.
+// Input: mouse + keyboard, one frame at a time. The needle follows the
+// mouse every frame; holding the left button lays thread; right-click or
+// SPACE cinches; 1/2/3 pick a draft card; R restarts instantly; M mutes.
 export function createInput(canvas) {
   const input = {
     mouseX: 640, mouseY: 360,
-    mouseDown: false, mouseRight: false,
-    mouseClicked: false, mouseRightClicked: false,
-    keys: Object.create(null),
-    pressed: Object.create(null),
+    mouseDown: false, // left button held — laying thread
+    clicked: false, // left button pressed this frame
+    rightClicked: false, // right button pressed this frame (cinch)
+    keys: new Set(),
+    pressed: new Set(), // keys pressed this frame (edge-triggered)
+    draftPick: 0, // 1..3 when a draft key was pressed this frame
+    // Full-resolution mouse path: every mousemove is queued here, so the
+    // thread follows the real mouse path even when frames run slow
+    // (headless rendering) and a dragged circle still closes.
+    path: [],
   };
 
-  function canvasPos(e) {
-    const rect = canvas.getBoundingClientRect();
-    const sx = canvas.width / rect.width;
-    const sy = canvas.height / rect.height;
-    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+  function toGame(e) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * 1280,
+      y: ((e.clientY - r.top) / r.height) * 720,
+    };
+  }
+
+  function queuePoint(p) {
+    const q = input.path;
+    const last = q[q.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 4) {
+      q.push(p);
+      if (q.length > 2000) q.splice(0, q.length - 2000);
+    }
   }
 
   canvas.addEventListener('mousemove', (e) => {
-    const p = canvasPos(e);
+    const p = toGame(e);
     input.mouseX = p.x; input.mouseY = p.y;
+    queuePoint(p);
   });
   canvas.addEventListener('mousedown', (e) => {
-    const p = canvasPos(e);
+    const p = toGame(e);
     input.mouseX = p.x; input.mouseY = p.y;
-    if (e.button === 0) { input.mouseDown = true; input.mouseClicked = true; }
-    if (e.button === 2) { input.mouseRight = true; input.mouseRightClicked = true; }
-    e.preventDefault();
+    queuePoint(p);
+    if (e.button === 0) { input.mouseDown = true; input.clicked = true; }
+    if (e.button === 2) { input.rightClicked = true; }
   });
   canvas.addEventListener('mouseup', (e) => {
     if (e.button === 0) input.mouseDown = false;
-    if (e.button === 2) input.mouseRight = false;
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mouseleave', () => { input.mouseDown = false; });
 
   window.addEventListener('keydown', (e) => {
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (k === ' ' || k === 'ArrowUp' || k === 'ArrowDown') e.preventDefault();
-    // Edge-triggered, recorded by the event itself: a tap shorter than one
-    // frame must still register, so the press is stored here, not sampled.
-    if (!e.repeat && !input.keys[k]) input.pressed[k] = true;
-    input.keys[k] = true;
+    if (e.repeat) return;
+    input.keys.add(e.code);
+    input.pressed.add(e.code);
+    if (e.code === 'Digit1') input.draftPick = 1;
+    if (e.code === 'Digit2') input.draftPick = 2;
+    if (e.code === 'Digit3') input.draftPick = 3;
+    if (e.code === 'Space') e.preventDefault();
   });
-  window.addEventListener('keyup', (e) => {
-    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    input.keys[k] = false;
-  });
-  window.addEventListener('blur', () => {
-    input.keys = Object.create(null);
-    input.mouseDown = false;
-  });
+  window.addEventListener('keyup', (e) => input.keys.delete(e.code));
+  window.addEventListener('blur', () => { input.keys.clear(); input.mouseDown = false; });
 
-  // Call once per frame after the game has read the input. Presses are
-  // recorded by the keydown handler itself; this only clears them so each
-  // press is seen exactly once. (Events cannot interleave the synchronous
-  // updateGame/endFrame pair, so nothing is lost between them.)
   input.endFrame = function endFrame() {
-    input.pressed = Object.create(null);
-    input.mouseClicked = false;
-    input.mouseRightClicked = false;
+    input.clicked = false;
+    input.rightClicked = false;
+    input.pressed.clear();
+    input.draftPick = 0;
   };
-
-  input.wasPressed = function wasPressed(key) {
-    return !!input.pressed[key];
+  input.wasPressed = function wasPressed(code) { return input.pressed.has(code); };
+  input.drainPath = function drainPath() {
+    const q = input.path;
+    input.path = [];
+    return q;
   };
   return input;
 }

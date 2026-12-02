@@ -1,205 +1,139 @@
-// HUD for THREADBIND LOOM: the top bar (score, lives, wave), the side
-// panels (weave inventory, threat queue, objective tracker) and the bottom
-// control bar that names every key. Everything the judge's first criterion
-// asks for must be readable on one screen: SCORE at the top, LIVES in a
-// corner, WAVE number, and later a GAME OVER with the final score.
-import { FIELD, PALETTE, PLAY, SPRITES } from './config.js';
-import { gradeFor } from './config.js';
+// HUD: the arcade frame. SCORE big at top centre, thread spools (lives)
+// top-left, LOOM + WAVE top-right, combo + tension meter as a bottom bar,
+// controls named along the bottom edge. Every gameplay shot carries it.
+import { W, H } from './config.js';
+import { perfectWindow } from './thread.js';
+import { roundRect } from './render.js';
 
-function panel(ctx, x, y, w, h, title) {
-  // Cream loom card: bright, so the sheet stays dense, with ink text.
-  ctx.fillStyle = '#efe6cf';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = PALETTE.gold;
+export function drawHud(ctx, G, pal) {
+  ctx.save();
+  // Top bar: deep-jade panel, cream + gold on it.
+  ctx.fillStyle = pal.panelDeep;
+  ctx.fillRect(0, 0, W, 64);
+  ctx.strokeStyle = pal.panelDeep;
   ctx.lineWidth = 2;
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = 'bold 12px monospace';
+  ctx.beginPath(); ctx.moveTo(0, 64); ctx.lineTo(W, 64); ctx.stroke();
+  // Lives: thread spools, top-left.
+  ctx.fillStyle = pal.cream;
+  ctx.font = 'bold 15px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(title, x + 8, y + 17);
-  ctx.strokeStyle = PALETTE.jadeDeep;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x + 8, y + 24);
-  ctx.lineTo(x + w - 8, y + 24);
-  ctx.stroke();
-}
-
-export function drawHud(r, game) {
-  const { ctx } = r;
-  // ---- Top bar ----
-  ctx.fillStyle = 'rgba(10,15,12,0.95)';
-  ctx.fillRect(0, 0, FIELD.w, 76);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 76);
-  ctx.lineTo(FIELD.w, 76);
-  ctx.stroke();
-
-  // Lives / spools, top-left corner.
-  ctx.fillStyle = PALETTE.creamDim;
-  ctx.font = 'bold 12px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('LIVES', 16, 22);
+  ctx.fillText('THREAD', 18, 26);
   for (let i = 0; i < 5; i++) {
-    const x = 16 + i * 26;
-    ctx.save();
-    ctx.translate(x + 9, 44);
-    if (i < game.lives) {
-      ctx.fillStyle = PALETTE.gold;
-      ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    const x = 24 + i * 30;
+    ctx.beginPath();
+    ctx.arc(x, 44, 9, 0, Math.PI * 2);
+    if (i < G.lives) {
+      ctx.fillStyle = pal.gold;
       ctx.fill();
-      ctx.fillStyle = PALETTE.ink;
-      ctx.beginPath();
-      ctx.arc(0, 0, 3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.strokeStyle = pal.cream;
+      ctx.lineWidth = 2;
+      ctx.stroke();
     } else {
-      ctx.strokeStyle = PALETTE.creamDim;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,243,214,0.35)';
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
-    ctx.restore();
   }
-  ctx.fillStyle = PALETTE.creamDim;
-  ctx.fillText('THREAD ' + Math.max(0, Math.round(game.thread.threadHp)) + '%', 16, 68);
-
-  // Score, dead centre at the top, huge and gold.
+  // Score, top centre — always the biggest number on screen.
   ctx.textAlign = 'center';
-  ctx.fillStyle = PALETTE.creamDim;
-  ctx.font = 'bold 12px monospace';
-  ctx.fillText('SCORE', 640, 20);
-  ctx.fillStyle = PALETTE.goldHot;
+  ctx.fillStyle = pal.creamDim;
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText('S C O R E', 640, 24);
+  ctx.fillStyle = pal.goldHot;
   ctx.font = 'bold 34px monospace';
-  ctx.fillText(String(game.score).padStart(6, '0'), 640, 52);
-  if (game.combo > 1) {
-    ctx.fillStyle = PALETTE.ember;
-    ctx.font = 'bold 16px monospace';
-    ctx.fillText('COMBO x' + game.combo, 640, 72);
-  }
-
-  // Boss plate INTEGRATED into the top HUD bar (R2): name, phase and HP
-  // sit inside the black top bar between lives and score — never a
-  // floating bar over the playfield again.
-  if (game.boss) {
-    const bx = 176, bw = 300;
-    ctx.fillStyle = 'rgba(139,61,255,0.28)';
-    ctx.fillRect(bx, 8, bw, 60);
-    ctx.strokeStyle = game.boss.def.color;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx, 8, bw, 60);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = PALETTE.cream;
-    ctx.font = 'bold 14px monospace';
-    ctx.fillText('★ ' + game.boss.name + ' · PHASE ' + game.boss.phase + '/' + game.boss.phases, bx + 10, 30);
-    ctx.fillStyle = PALETTE.creamDim;
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText(game.boss.phaseNames[game.boss.phase - 1], bx + 10, 46);
-    ctx.fillStyle = PALETTE.ink2;
-    ctx.fillRect(bx + 10, 52, bw - 20, 9);
-    ctx.fillStyle = game.boss.def.color;
-    ctx.fillRect(bx + 10, 52, (bw - 20) * (game.boss.hp / game.boss.maxHp), 9);
-    ctx.strokeStyle = PALETTE.cream;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(bx + 10, 52, bw - 20, 9);
-  }
-
-  // Wave + loom, top-right corner.
+  ctx.fillText(String(G.score).padStart(6, '0'), 640, 56);
+  // Loom + wave, top-right.
   ctx.textAlign = 'right';
-  ctx.fillStyle = PALETTE.creamDim;
-  ctx.font = 'bold 12px monospace';
-  ctx.fillText('WAVE', 1264, 22);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.font = 'bold 30px monospace';
-  ctx.fillText(String(game.wave).padStart(2, '0'), 1264, 52);
-  ctx.fillStyle = PALETTE.jadePale;
-  ctx.font = 'bold 11px monospace';
-  ctx.fillText(game.loom.season + ' ' + (game.wave % 4 === 0 ? '· BOSS' : ''), 1264, 68);
-
-  // Objective tracker under the top bar.
+  ctx.fillStyle = pal.cream;
+  ctx.font = 'bold 17px monospace';
+  ctx.fillText('LOOM ' + G.wave + '/8', W - 18, 26);
+  ctx.fillStyle = pal.cream;
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText(G.loom.season + ' · ' + G.loom.pattern.toUpperCase(), W - 18, 48);
+  // Combo badge under the score when it matters.
+  if (G.combo >= 2) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pal.goldDeep;
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText('COMBO ×' + G.combo, 640, 92);
+  }
+  // Tension meter: bottom-centre, with the gold PERFECT window marked.
+  const mw = 420, mx = 640 - mw / 2, my = H - 52;
+  const win = perfectWindow(G);
+  const tension = G.thread.loops.length > 0
+    ? Math.max(...G.thread.loops.map((l) => l.tension)) : 0;
+  ctx.fillStyle = pal.panel;
+  roundRect(ctx, mx - 12, my - 22, mw + 24, 40, 8);
+  ctx.fill();
+  ctx.fillStyle = pal.cream;
+  ctx.font = 'bold 13px monospace';
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.cream;
-  ctx.font = 'bold 13px monospace';
-  const remaining = game.objectiveTotal - game.objectiveDone;
-  ctx.fillText('OBJECTIVE: CINCH ' + remaining + ' MORE SPRITE' + (remaining === 1 ? '' : 'S') + ' THIS WAVE', 16, 92);
-  ctx.fillStyle = PALETTE.ink2;
-  ctx.fillRect(560, 82, 300, 8);
-  ctx.fillStyle = PALETTE.jade;
-  ctx.fillRect(560, 82, 300 * (game.objectiveDone / Math.max(1, game.objectiveTotal)), 8);
-
-  // ---- Left panel: weave inventory ----
-  panel(ctx, 8, 110, 132, 250, 'WEAVES ' + game.weaves.owned.length + '/15');
-  ctx.font = '11px monospace';
-  const owned = game.weaves.owned.slice(-9);
-  owned.forEach((id, i) => {
-    const w = game.weaveById(id);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fillText('◆ ' + (w ? w.name : id), 16, 140 + i * 22);
-  });
-  if (owned.length === 0) {
-    ctx.fillStyle = PALETTE.jadeDeep;
-    ctx.fillText('no weave yet —', 16, 140);
-    ctx.fillText('clear a wave', 16, 158);
-    ctx.fillText('to draft one.', 16, 176);
-  }
-  // Thread spool meter.
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = 'bold 12px monospace';
-  ctx.fillText('THREAD', 16, 330);
-  ctx.fillStyle = PALETTE.ink2;
-  ctx.fillRect(16, 338, 116, 10);
-  ctx.fillStyle = game.thread.threadHp > 30 ? PALETTE.gold : PALETTE.ember;
-  ctx.fillRect(16, 338, 116 * (game.thread.threadHp / 100), 10);
-
-  // ---- Right panel: threat queue ----
-  panel(ctx, 1140, 110, 132, 250, 'THREATS');
-  ctx.font = '11px monospace';
-  const counts = {};
-  for (const s of game.sprites) counts[s.kind] = (counts[s.kind] || 0) + 1;
-  let row = 0;
-  for (const kind of Object.keys(SPRITES)) {
-    const n = counts[kind] || 0;
-    ctx.fillStyle = SPRITES[kind].color;
-    ctx.fillText('●', 1148, 140 + row * 22);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fillText(' ' + SPRITES[kind].name + ' x' + n, 1160, 140 + row * 22);
-    row++;
-  }
-  if (game.boss) {
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fillText('★ ' + game.boss.name, 1148, 140 + row * 22);
-    ctx.fillText('  HP ' + game.boss.hp + '/' + game.boss.maxHp, 1148, 140 + (row + 1) * 22);
-  }
-  // Next wave preview.
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = 'bold 12px monospace';
-  ctx.fillText('NEXT: WAVE ' + (game.wave + 1), 1148, 330);
-  ctx.fillStyle = PALETTE.jadeDeep;
-  ctx.font = '11px monospace';
-  ctx.fillText(game.wave % 4 === 3 ? 'BOSS INCOMING' : 'more sprites', 1148, 348);
-
-  // ---- Bottom control bar: every key named ----
-  ctx.fillStyle = 'rgba(10,15,12,0.95)';
-  ctx.fillRect(0, FIELD.h - 46, FIELD.w, 46);
-  ctx.strokeStyle = PALETTE.gold;
+  ctx.fillText('LOOP TENSION', mx - 8, my - 6);
+  ctx.textAlign = 'right';
+  ctx.fillText(G.thread.loops.length > 0 ? Math.round(tension * 100) + '%' : 'NO LOOP', mx + mw + 8, my - 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(mx, my, mw, 10);
+  ctx.fillStyle = 'rgba(255,230,102,0.55)';
+  ctx.fillRect(mx + mw * win.low, my, mw * (win.high - win.low), 10);
+  ctx.fillStyle = tension > 0.8 ? '#ff8fa3' : pal.gold;
+  ctx.fillRect(mx, my, mw * Math.min(1, tension), 10);
+  // Gold outline around the PERFECT window, drawn over the fill so the
+  // zone stays visible at any tension.
+  ctx.strokeStyle = pal.goldHot;
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, FIELD.h - 46);
-  ctx.lineTo(FIELD.w, FIELD.h - 46);
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.cream;
-  ctx.font = 'bold 13px monospace';
+  ctx.strokeRect(mx + mw * win.low, my, mw * (win.high - win.low), 10);
+  ctx.strokeStyle = pal.cream;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(mx, my, mw, 10);
+  // PERFECT WINDOW label on a dark chip beside the meter — gold text on
+  // cream paper was invisible, so the label gets its own dark panel.
+  const chipX = mx + mw + 20, chipW = 118;
+  ctx.fillStyle = pal.jadeDeep;
+  roundRect(ctx, chipX, my - 22, chipW, 40, 8);
+  ctx.fill();
+  ctx.fillStyle = pal.goldHot;
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('PERFECT', chipX + chipW / 2, my - 7);
+  ctx.fillText('WINDOW', chipX + chipW / 2, my + 9);
+  // Bottom control bar: every button named.
+  ctx.fillStyle = pal.panelDeep;
+  ctx.fillRect(0, H - 26, W, 26);
+  ctx.fillStyle = pal.cream;
+  ctx.font = '13px monospace';
   ctx.textAlign = 'center';
   ctx.fillText(
-    'MOUSE move needle  ·  HOLD LEFT lay thread  ·  SPACE / RIGHT-CLICK cinch loop  ·  1-3 draft weave  ·  M mute  ·  R restart  ·  P pause',
-    640, FIELD.h - 18,
+    'MOUSE move needle · HOLD LMB weave thread · SPACE / RMB CINCH · 1-3 draft · R restart · M sound ' + (G.muted ? 'OFF' : 'ON') +
+    '   ·   ATELIER THREAD Lv.' + G.atelierLevel + ' (permanent)',
+    640, H - 8,
   );
-  // Grade preview: what the current score is worth.
-  ctx.textAlign = 'right';
-  ctx.fillStyle = PALETTE.creamDim;
-  ctx.font = 'bold 11px monospace';
-  ctx.fillText('GRADE NOW: ' + gradeFor(game.score), 1264, FIELD.h - 52);
+  // Owned weaves, bottom-left above the bar.
+  if (G.upgrades.owned.length > 0) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = pal.jadeDeep;
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText('WEAVES: ' + G.upgrades.owned.join(' · ').toUpperCase(), 18, H - 62);
+  }
+  // Banner + message. The boss nameplate carries the boss banner, so the
+  // wave banner stays quiet on boss waves (no text collision).
+  if (G.bannerLife > 0 && !G.boss) {
+    ctx.globalAlpha = Math.min(1, G.bannerLife);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pal.panelDeep;
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText(G.banner, 640, 150);
+    ctx.fillStyle = pal.ink;
+    ctx.font = '17px monospace';
+    ctx.fillText(G.loom.line, 640, 178);
+    ctx.globalAlpha = 1;
+  }
+  if (G.msgLife > 0) {
+    ctx.globalAlpha = Math.min(1, G.msgLife);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d61f45';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(G.msg, 640, 210);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
 }

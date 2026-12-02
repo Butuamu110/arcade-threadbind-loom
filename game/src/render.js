@@ -1,445 +1,385 @@
-// Canvas renderer for THREADBIND LOOM.
-// Four presentation styles, one engine: 'flat' (clean 2D), 'bold' (thick
-// outlines, neon thread), 'depth' (pseudo-3D: shadows + height scale) and
-// 'iso' (squashed vertical projection with floor shadows). The duel ladder
-// picks the style that reads best at 768 px; the game ships with the winner.
-import { FIELD, PALETTE, PLAY } from './config.js';
-import { loopCenter } from './threads.js';
+// Renderer: draws the whole game on one 1280×720 canvas. Bold saturated
+// jade + cream on black ink, gold thread as the reading line. The boss is
+// drawn GIANT and layered; her nameplate is anchored to her body.
+import { W, H, styleFor } from './config.js';
+import { perfectWindow } from './thread.js';
 
-export const STYLES = ['flat', 'bold', 'depth', 'iso'];
-
-function loomTint(loom) {
-  return loom ? loom.tint : PALETTE.jade;
-}
-
-// Project a playfield point for the 'iso' style: squash toward the field's
-// vertical centre so the field reads as a tilted tabletop.
-function isoY(y) {
-  const cy = PLAY.y + PLAY.h / 2;
-  return cy + (y - cy) * 0.82;
-}
-
-export function createRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
-  return { ctx, canvas };
-}
-
-export function drawBackground(r, game) {
-  const { ctx } = r;
-  const loom = game.loom;
-  ctx.fillStyle = PALETTE.ink;
-  ctx.fillRect(0, 0, FIELD.w, FIELD.h);
-  // Deep saturated surround (R2): near-black teal-green so the bright
-  // sprites and gold thread carry all the contrast on the sheet.
-  const outer = ctx.createLinearGradient(0, 0, 0, FIELD.h);
-  outer.addColorStop(0, '#0b4a2e');
-  outer.addColorStop(1, '#041f12');
-  ctx.fillStyle = outer;
-  ctx.fillRect(0, 0, FIELD.w, FIELD.h);
-  // Loom warp: faint vertical warp threads across the whole screen.
+export function drawBackground(ctx, G, pal) {
   ctx.save();
-  ctx.globalAlpha = 0.14;
-  ctx.strokeStyle = PALETTE.cream;
-  ctx.lineWidth = 1;
-  for (let x = 0; x < FIELD.w; x += 32) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, FIELD.h);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 0.09;
-  for (let y = 0; y < FIELD.h; y += 32) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(FIELD.w, y);
-    ctx.stroke();
-  }
-  ctx.restore();
-  // Playfield: deep emerald loom cloth with a gold frame (R2). Darker and
-  // richer than R1's pastel wash — saturated sprites sit on it with hard
-  // contrast instead of blending into a pale green haze.
-  const grad = ctx.createLinearGradient(0, PLAY.y, 0, PLAY.y + PLAY.h);
-  grad.addColorStop(0, '#0e7a48');
-  grad.addColorStop(1, '#04331d');
-  ctx.fillStyle = grad;
-  ctx.fillRect(PLAY.x, PLAY.y, PLAY.w, PLAY.h);
-  // Warp threads woven through the cloth, cream on jade.
-  ctx.save();
-  ctx.globalAlpha = 0.16;
-  ctx.strokeStyle = PALETTE.cream;
-  ctx.lineWidth = 1;
-  for (let x = PLAY.x + 16; x < PLAY.x + PLAY.w; x += 32) {
-    ctx.beginPath();
-    ctx.moveTo(x, PLAY.y);
-    ctx.lineTo(x, PLAY.y + PLAY.h);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 0.10;
-  for (let y = PLAY.y + 16; y < PLAY.y + PLAY.h; y += 32) {
-    ctx.beginPath();
-    ctx.moveTo(PLAY.x, y);
-    ctx.lineTo(PLAY.x + PLAY.w, y);
-    ctx.stroke();
-  }
-  // Dark weft stripes: thin ink bands that break the cloth into reads.
-  ctx.globalAlpha = 0.30;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 10;
-  for (let x = PLAY.x + 48; x < PLAY.x + PLAY.w; x += 128) {
-    ctx.beginPath();
-    ctx.moveTo(x, PLAY.y);
-    ctx.lineTo(x, PLAY.y + PLAY.h);
-    ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(PLAY.x, PLAY.y, PLAY.w, PLAY.h);
-  ctx.strokeStyle = 'rgba(10,15,12,0.55)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(PLAY.x + 6, PLAY.y + 6, PLAY.w - 12, PLAY.h - 12);
-  // Season + pattern label burned into the cloth corner.
-  ctx.fillStyle = PALETTE.goldHot;
-  ctx.font = 'bold 13px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText(loom.season + ' · ' + loom.pattern, PLAY.x + 12, PLAY.y + 20);
-}
-
-function drawShadow(r, x, y, radius, style) {
-  const { ctx } = r;
-  if (style !== 'depth' && style !== 'iso') return;
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, W, H);
+  // Loom warp: deep jade diamonds, faint so the play stays readable.
+  ctx.strokeStyle = pal.bg2;
+  ctx.lineWidth = 2;
+  const s = 64;
   ctx.beginPath();
-  ctx.ellipse(x + 6, y + radius * 0.9, radius * 1.05, radius * 0.38, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawSpriteBody(r, s, style) {
-  const { ctx } = r;
-  const def = s.def;
-  const y = style === 'iso' ? isoY(s.y) : s.y;
-  const lift = style === 'depth' ? (1 + (PLAY.y + PLAY.h - s.y) / PLAY.h * 0.25) : 1;
-  const radius = s.radius * lift * (style === 'bold' ? 1.15 : 1);
-  drawShadow(r, s.x, y, radius, style);
-  ctx.save();
-  ctx.translate(s.x, y);
-  // Wings flap with the wobble phase.
-  const flap = Math.sin(s.wobble * 6) * 0.5;
-  ctx.fillStyle = def.color;
-  ctx.globalAlpha = s.trapped ? 0.85 : 1;
-  if (s.kind === 'firefly') {
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff8c0';
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (s.kind === 'moth') {
-    ctx.rotate(flap * 0.4);
-    ctx.beginPath();
-    ctx.ellipse(-radius * 0.7, -radius * 0.3, radius * 0.8, radius * 0.45, -0.5, 0, Math.PI * 2);
-    ctx.ellipse(radius * 0.7, -radius * 0.3, radius * 0.8, radius * 0.45, 0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = PALETTE.ink;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, radius * 0.35, radius * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (s.kind === 'beetle') {
-    ctx.beginPath();
-    ctx.ellipse(0, 0, radius, radius * 0.8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, -radius * 0.8);
-    ctx.lineTo(0, radius * 0.8);
-    ctx.stroke();
-    ctx.fillStyle = PALETTE.gold;
-    ctx.beginPath();
-    ctx.arc(-radius * 0.4, -radius * 0.2, 2.5, 0, Math.PI * 2);
-    ctx.arc(radius * 0.4, -radius * 0.2, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (s.kind === 'wisp') {
-    ctx.globalAlpha = 0.75;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 1.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 0.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else { // gnat
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = def.color;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-radius, -radius);
-    ctx.lineTo(radius, radius);
-    ctx.moveTo(radius, -radius);
-    ctx.lineTo(-radius, radius);
-    ctx.stroke();
+  for (let x = -s; x < W + s; x += s) {
+    for (let y = -s; y < H + s; y += s) {
+      ctx.moveTo(x + s / 2, y);
+      ctx.lineTo(x + s, y + s / 2);
+      ctx.lineTo(x + s / 2, y + s);
+      ctx.lineTo(x, y + s / 2);
+      ctx.closePath();
+    }
   }
-  // Thick ink outline on every style (R2: 5px on bold) — sprites must read
-  // as bold shapes, never flat stickers, on the deep cloth.
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = style === 'bold' ? 5 : 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius + 1, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius + 4, 0, Math.PI * 2);
-  ctx.stroke();
-  // Trapped = being cinched: gold rope cross over the sprite so the cover
-  // moment reads as ACTION (sprites caught mid-crush), not decoration.
+  // Vignette: a breath of jade at the corners pulls the eye to centre field.
+  const vg = ctx.createRadialGradient(640, 360, 240, 640, 360, 720);
+  vg.addColorStop(0, 'rgba(10,92,56,0)');
+  vg.addColorStop(1, 'rgba(10,92,56,0.16)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+  // Deep-jade frame: the atelier's edge, on every screen.
+  ctx.strokeStyle = pal.panelDeep;
+  ctx.lineWidth = 12;
+  ctx.strokeRect(6, 6, W - 12, H - 12);
+  // Gold motes.
+  if (G.motes) {
+    for (const m of G.motes) {
+      const a = 0.35 + 0.25 * Math.sin(m.ph);
+      ctx.fillStyle = 'rgba(192,127,0,' + a.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+export function drawThread(ctx, G, pal) {
+  const t = G.thread;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Closed loops: filled gold-tinted jade, thick gold rim, tension shimmer.
+  for (const loop of t.loops) {
+    ctx.beginPath();
+    loop.points.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.closePath();
+    ctx.fillStyle = loop.tension > 0.8 ? 'rgba(214,31,69,0.16)' : 'rgba(23,185,120,0.20)';
+    ctx.fill();
+    // Dark under-stroke, then deep-gold rim: the loop reads on cream paper.
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = pal.line + 3;
+    ctx.stroke();
+    ctx.strokeStyle = loop.tension > 0.8 ? pal.threat : pal.thread;
+    ctx.lineWidth = pal.line;
+    ctx.stroke();
+    // Tension ticks around the rim.
+    const n = Math.round(loop.tension * 10);
+    ctx.fillStyle = loop.tension > 0.8 ? pal.threat : pal.goldDeep;
+    for (let i = 0; i < n; i++) {
+      const p = loop.points[Math.floor((i / 10) * loop.points.length)] || loop.points[0];
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Live thread being laid: dark edge, deep-gold core.
+  if (t.points.length > 1) {
+    ctx.beginPath();
+    t.points.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = pal.line + 3;
+    ctx.stroke();
+    ctx.beginPath();
+    t.points.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.strokeStyle = pal.thread;
+    ctx.lineWidth = pal.line;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawSprite(ctx, G, pal, s) {
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  const bob = Math.sin(s.wob * 2) * 2;
+  ctx.translate(0, bob);
   if (s.trapped) {
-    ctx.strokeStyle = PALETTE.goldHot;
+    // Trapped: gold cage ring + worried face.
+    ctx.strokeStyle = pal.goldDeep;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, s.r + 7, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const d = s.def;
+  if (s.kind === 'dart') {
+    // Arrow sprite, pointing along its velocity.
+    const a = Math.atan2(s.vy, s.vx);
+    ctx.rotate(a);
+    ctx.fillStyle = d.color;
+    ctx.strokeStyle = d.rim;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(-radius, -radius * 0.6);
-    ctx.lineTo(radius, radius * 0.6);
-    ctx.moveTo(radius, -radius * 0.6);
-    ctx.lineTo(-radius, radius * 0.6);
-    ctx.stroke();
-  }
-  if (s.flash > 0) {
-    ctx.globalAlpha = 0.8;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawBossBody(r, b, style) {
-  const { ctx } = r;
-  const y = style === 'iso' ? isoY(b.y) : b.y;
-  drawShadow(r, b.x, y, b.radius, style);
-  ctx.save();
-  ctx.translate(b.x, y);
-  const flap = Math.sin(b.wobble * 5) * 0.35;
-  ctx.fillStyle = b.def.color;
-  // Huge wings (R2: boss radius is 1.5x, wings reach wider still),
-  // thick-outlined so the Queen's silhouette reads instantly at 768 px.
-  ctx.rotate(flap * 0.3);
-  ctx.beginPath();
-  ctx.ellipse(-b.radius * 0.95, -b.radius * 0.45, b.radius * 1.05, b.radius * 0.62, -0.45, 0, Math.PI * 2);
-  ctx.ellipse(b.radius * 0.95, -b.radius * 0.45, b.radius * 1.05, b.radius * 0.62, 0.45, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  // Wing eye-spots: unmistakable moth markings.
-  ctx.fillStyle = PALETTE.goldHot;
-  ctx.beginPath();
-  ctx.arc(-b.radius * 0.95, -b.radius * 0.45, b.radius * 0.22, 0, Math.PI * 2);
-  ctx.arc(b.radius * 0.95, -b.radius * 0.45, b.radius * 0.22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.ink;
-  ctx.beginPath();
-  ctx.arc(-b.radius * 0.95, -b.radius * 0.45, b.radius * 0.10, 0, Math.PI * 2);
-  ctx.arc(b.radius * 0.95, -b.radius * 0.45, b.radius * 0.10, 0, Math.PI * 2);
-  ctx.fill();
-  // Feathered antennae sweeping up from the head.
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(-b.radius * 0.12, -b.radius * 0.85);
-  ctx.quadraticCurveTo(-b.radius * 0.55, -b.radius * 1.45, -b.radius * 0.95, -b.radius * 1.35);
-  ctx.moveTo(b.radius * 0.12, -b.radius * 0.85);
-  ctx.quadraticCurveTo(b.radius * 0.55, -b.radius * 1.45, b.radius * 0.95, -b.radius * 1.35);
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.goldHot;
-  ctx.beginPath();
-  ctx.arc(-b.radius * 0.95, -b.radius * 1.35, 7, 0, Math.PI * 2);
-  ctx.arc(b.radius * 0.95, -b.radius * 1.35, 7, 0, Math.PI * 2);
-  ctx.fill();
-  // Body + crown.
-  ctx.fillStyle = PALETTE.ink;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, b.radius * 0.42, b.radius * 0.9, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.gold;
-  ctx.beginPath();
-  ctx.moveTo(-18, -b.radius * 0.9);
-  ctx.lineTo(0, -b.radius * 1.30);
-  ctx.lineTo(18, -b.radius * 0.9);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // Eyes.
-  ctx.fillStyle = '#ff2d1e';
-  ctx.beginPath();
-  ctx.arc(-11, -b.radius * 0.35, 6, 0, Math.PI * 2);
-  ctx.arc(11, -b.radius * 0.35, 6, 0, Math.PI * 2);
-  ctx.fill();
-  if (b.flash > 0) {
-    ctx.globalAlpha = 0.7;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, b.radius * 1.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-  // R2: NO floating nameplate over the playfield any more — the boss name,
-  // phase and HP live inside the HUD top bar (see hud.js drawHud), so the
-  // cover scene is never cut by a black bar again.
-}
-
-function drawThread(r, thread, style) {
-  const { ctx } = r;
-  const gold = style === 'bold' ? PALETTE.goldHot : PALETTE.gold;
-  const width = style === 'bold' ? 5 : 4;
-  // Closed loops first (filled silk), then the live thread.
-  for (const loop of thread.loops) {
-    if (loop.points.length < 3) continue;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(loop.points[0].x, style === 'iso' ? isoY(loop.points[0].y) : loop.points[0].y);
-    for (let i = 1; i < loop.points.length; i++) {
-      ctx.lineTo(loop.points[i].x, style === 'iso' ? isoY(loop.points[i].y) : loop.points[i].y);
-    }
+    ctx.moveTo(s.r + 4, 0); ctx.lineTo(-s.r, -s.r * 0.8); ctx.lineTo(-s.r * 0.4, 0); ctx.lineTo(-s.r, s.r * 0.8);
     ctx.closePath();
-    // R2: fill alpha cut hard (0.55 -> 0.22) — the pale wash was drowning
-    // every sprite inside the loop; now the gold rim carries the loop and
-    // the saturated sprites inside stay at full contrast.
-    ctx.fillStyle = 'rgba(255,180,0,0.22)';
-    ctx.fill();
-    if (style === 'depth') {
+    ctx.fill(); ctx.stroke();
+  } else if (s.kind === 'mothling') {
+    // Little moth: two pale wings + dark body.
+    const flap = Math.sin(s.wob * 6) * 0.35;
+    ctx.fillStyle = d.color;
+    ctx.strokeStyle = d.rim;
+    ctx.lineWidth = 2.5;
+    for (const side of [-1, 1]) {
       ctx.save();
-      ctx.translate(4, 6);
-      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.lineWidth = width + 2;
-      ctx.stroke();
+      ctx.rotate(side * flap);
+      ctx.beginPath();
+      ctx.ellipse(side * 9, -3, 10, 7, side * 0.5, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
       ctx.restore();
     }
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = width;
-    ctx.stroke();
-    // Thread HP as a shrinking gold ring around the loop centre.
-    const c = loopCenter(loop);
-    const cy = style === 'iso' ? isoY(c.y) : c.y;
-    ctx.strokeStyle = loop.hp < loop.maxHp * 0.35 ? PALETTE.ember : PALETTE.jadePale;
-    ctx.lineWidth = 2;
+    ctx.fillStyle = '#2a1a3a';
+    ctx.beginPath(); ctx.ellipse(0, 0, 4, 9, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // Wisp / gnawer: bold round body, cream face, rim colour reads the kind.
+    ctx.fillStyle = d.color;
+    ctx.strokeStyle = d.rim;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(c.x, cy, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (loop.hp / loop.maxHp));
-    ctx.stroke();
-    ctx.restore();
-  }
-  // Live thread being laid.
-  const pts = thread.points;
-  if (pts.length > 1) {
-    ctx.save();
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = width;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, style === 'iso' ? isoY(pts[0].y) : pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineTo(pts[i].x, style === 'iso' ? isoY(pts[i].y) : pts[i].y);
+    ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    if (s.kind === 'gnawer') {
+      // Teeth: the threat you can read at a glance.
+      ctx.fillStyle = '#fff';
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 6 - 3, s.r * 0.25);
+        ctx.lineTo(i * 6, s.r * 0.62);
+        ctx.lineTo(i * 6 + 3, s.r * 0.25);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = '#7a1020';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(6, -2); ctx.stroke();
     }
-    ctx.stroke();
-    ctx.restore();
+    // Eyes (cream on the bold body) and worried mouth.
+    ctx.fillStyle = '#fff8e6';
+    ctx.beginPath(); ctx.arc(-5, -3, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(5, -3, 2.6, 0, Math.PI * 2); ctx.fill();
+    if (s.trapped) {
+      ctx.strokeStyle = '#fff8e6';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 5, 4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    }
   }
+  if (s.flash > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.8, s.flash * 2).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(0, 0, s.r + 2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
-function drawNeedle(r, x, y, style) {
-  const { ctx } = r;
-  const ny = style === 'iso' ? isoY(y) : y;
-  // Player marker (R2): a bright pulsing target ring + YOU tag so the
-  // judge can spot the player instantly among two dozen sprites.
+export function drawSprites(ctx, G, pal) {
+  for (const s of G.sprites) drawSprite(ctx, G, pal, s);
+}
+
+// Boss, needle, particles, floats — appended to render.js.
+
+export function drawBoss(ctx, G, pal) {
+  const b = G.boss;
+  if (!b) return;
+  const w = b.def.width;
+  const h = w * 0.62;
   ctx.save();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(x, ny, 30, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE.ember;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(x, ny, 36, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.ember;
-  ctx.font = 'bold 13px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('▼ YOU', x, ny - 44);
-  ctx.restore();
-  ctx.save();
-  ctx.translate(x, ny);
-  ctx.rotate(-0.6);
-  // Needle: a bigger gold shuttle with an eye and a thick ink outline.
-  ctx.fillStyle = PALETTE.goldHot;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 24, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.ink;
-  ctx.beginPath();
-  ctx.arc(14, 0, 3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.cream;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-24, 0);
-  ctx.lineTo(-34, 0);
-  ctx.stroke();
-  ctx.restore();
-  if (style === 'depth') {
+  ctx.translate(b.x, b.y);
+  if (b.flash > 0) {
+    ctx.shadowColor = '#ff8fa3';
+    ctx.shadowBlur = 40;
+  }
+  const flap = Math.sin(G.time * 2.2) * 0.16;
+  // Patterned wings — layered, scalloped, unmistakably the Queen.
+  for (const side of [-1, 1]) {
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.scale(side, 1);
+    ctx.rotate(side * flap * 0.4);
+    // Upper wing.
+    ctx.fillStyle = b.cocoon ? '#8a7bb8' : '#c9a7e8';
+    ctx.strokeStyle = b.cocoon ? '#5c4a8a' : '#7a4fb8';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.ellipse(x + 5, ny + 10, 14, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(0, -10);
+    ctx.bezierCurveTo(90, -150, 250, -170, 265, -70);
+    ctx.bezierCurveTo(270, -20, 180, 10, 0, 6);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Wing eye-spots: gold rings on violet.
+    for (const [ex, ey, er] of [[150, -95, 26], [205, -60, 16]]) {
+      ctx.fillStyle = pal.gold;
+      ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2a1a3a';
+      ctx.beginPath(); ctx.arc(ex, ey, er * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.cream;
+      ctx.beginPath(); ctx.arc(ex - er * 0.2, ey - er * 0.2, er * 0.18, 0, Math.PI * 2); ctx.fill();
+    }
+    // Lower wing, scalloped edge.
+    ctx.fillStyle = b.cocoon ? '#6f5ba3' : '#a87fd6';
+    ctx.beginPath();
+    ctx.moveTo(0, 10);
+    ctx.bezierCurveTo(120, 30, 220, 60, 200, 120);
+    ctx.quadraticCurveTo(160, 150, 120, 120);
+    ctx.quadraticCurveTo(80, 150, 40, 110);
+    ctx.quadraticCurveTo(10, 90, 0, 40);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
     ctx.restore();
   }
-}
-
-// Floating score popups.
-export function drawPopups(r, popups, style) {
-  const { ctx } = r;
-  ctx.save();
-  ctx.textAlign = 'center';
-  for (const p of popups) {
-    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-    ctx.font = 'bold ' + p.size + 'px monospace';
-    ctx.fillStyle = p.color;
-    const y = style === 'iso' ? isoY(p.y) : p.y;
-    ctx.fillText(p.text, p.x, y);
-  }
-  ctx.restore();
-}
-
-export function drawWorld(r, game, style) {
-  drawBackground(r, game);
-  const { ctx } = r;
-  // Cinch flash ring.
-  if (game.cinchFlash > 0) {
-    ctx.save();
-    ctx.globalAlpha = Math.min(0.5, game.cinchFlash);
-    ctx.strokeStyle = PALETTE.goldHot;
+  // Cocoon shell when invulnerable.
+  if (b.cocoon) {
+    ctx.strokeStyle = pal.goldDeep;
     ctx.lineWidth = 6;
+    ctx.setLineDash([14, 10]);
     ctx.beginPath();
-    ctx.arc(640, 356, 260 + (0.5 - game.cinchFlash) * 120, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, w * 0.32, h * 0.52, 0, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,230,102,0.14)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w * 0.32, h * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Body: fat, fuzzy, cream-banded.
+  ctx.fillStyle = '#3a2a4d';
+  ctx.strokeStyle = '#120a1e';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 34, 86, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = pal.gold;
+  ctx.lineWidth = 7;
+  for (const yy of [-40, -8, 24]) {
+    ctx.beginPath();
+    ctx.ellipse(0, yy, 30, 9, 0, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  // Head + antennae + crown.
+  ctx.fillStyle = '#3a2a4d';
+  ctx.beginPath(); ctx.arc(0, -96, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#120a1e'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, -96, 26, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = pal.gold;
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-12, -116); ctx.quadraticCurveTo(-40, -160, -58, -150); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12, -116); ctx.quadraticCurveTo(40, -160, 58, -150); ctx.stroke();
+  ctx.fillStyle = pal.gold;
+  for (const ax of [-58, 58]) { ctx.beginPath(); ctx.arc(ax, -150, 6, 0, Math.PI * 2); ctx.fill(); }
+  // Eyes: angry gold.
+  ctx.fillStyle = pal.goldHot;
+  ctx.beginPath(); ctx.arc(-10, -100, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(10, -100, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#120a1e';
+  ctx.beginPath(); ctx.arc(-10, -100, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(10, -100, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // NAMEPLATE ANCHORED TO THE BOSS — it rides her body, never floats free.
+  const pw = 460;
+  const px = Math.max(8, Math.min(W - pw - 8, b.x - pw / 2));
+  const py = b.y - h / 2 - 60;
+  ctx.save();
+  ctx.fillStyle = 'rgba(4,18,11,0.88)';
+  ctx.strokeStyle = pal.gold;
+  ctx.lineWidth = 3;
+  roundRect(ctx, px, py, pw, 46, 8);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = pal.goldHot;
+  ctx.font = 'bold 18px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(b.def.name + '  ·  ' + b.def.title, px + pw / 2, py + 20);
+  // HP pips, anchored in the same plate.
+  const pipW = (pw - 28) / b.maxHp;
+  for (let i = 0; i < b.maxHp; i++) {
+    ctx.fillStyle = i < b.hp ? (b.cocoon ? '#b79cff' : '#d61f45') : 'rgba(255,255,255,0.18)';
+    ctx.fillRect(px + 14 + i * pipW + 2, py + 29, pipW - 4, 9);
+  }
+  ctx.restore();
+  // Phase line under the plate.
+  if (b.phaseText) {
+    ctx.save();
+    ctx.fillStyle = pal.ink;
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.phaseText, b.x, py + 66);
     ctx.restore();
   }
-  for (const s of game.sprites) drawSpriteBody(r, s, style);
-  if (game.boss) drawBossBody(r, game.boss, style);
-  drawThread(r, game.thread, style);
-  drawNeedle(r, game.needleX, game.needleY, style);
-  drawPopups(r, game.popups, style);
+  // Mass-cut warning: a full-width bar above the tension meter, impossible
+  // to miss and clear of the boss.
+  if (G.bossCutWarning > 0) {
+    ctx.save();
+    const ww = 600;
+    const wx = 640 - ww / 2, wy = 606;
+    ctx.fillStyle = 'rgba(214,31,69,0.20)';
+    ctx.fillRect(wx, wy, ww, 16);
+    ctx.fillStyle = '#d61f45';
+    ctx.fillRect(wx, wy, ww * (G.bossCutWarning / 2), 16);
+    ctx.strokeStyle = '#d61f45';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(wx, wy, ww, 16);
+    ctx.fillStyle = '#d61f45';
+    ctx.font = 'bold 15px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('MASS CUT IN ' + G.bossCutWarning.toFixed(1) + 's — CINCH NOW!', 640, wy + 34);
+    ctx.restore();
+  }
+}
+
+export function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+export function drawNeedle(ctx, G, pal) {
+  const n = G.needle;
+  ctx.save();
+  ctx.translate(n.x, n.y);
+  // Gold ring + needle: the player, readable as YOU.
+  ctx.strokeStyle = pal.goldDeep;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = pal.ink;
+  ctx.strokeStyle = pal.goldDeep;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, -20); ctx.lineTo(5, 4); ctx.lineTo(0, 10); ctx.lineTo(-5, 4);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = pal.goldHot;
+  ctx.beginPath(); ctx.arc(0, -8, 2.4, 0, Math.PI * 2); ctx.fill();
+  if (G.mercy > 0 && Math.floor(G.time * 8) % 2 === 0) {
+    ctx.strokeStyle = 'rgba(12,35,24,0.7)';
+    ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = pal.ink;
+  ctx.font = 'bold 11px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('YOU', 0, 34);
+  ctx.restore();
+}
+
+export function drawParticles(ctx, G) {
+  ctx.save();
+  for (const p of G.particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+    ctx.rotate(-p.rot);
+    ctx.translate(-p.x, -p.y);
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.textAlign = 'center';
+  for (const f of G.floats) {
+    ctx.globalAlpha = Math.min(1, f.life);
+    ctx.font = 'bold 20px monospace';
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.restore();
 }
