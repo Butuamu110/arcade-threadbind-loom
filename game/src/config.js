@@ -9,20 +9,22 @@ export const RUN_SEED = 20261202;
 export const START_LIVES = 3;
 export const THREAD_MAX = 100;
 
-// Jade green + cream on black ink; gold thread is the reading line.
+// Deep midnight-teal + cream on black ink; gold thread is the reading line.
+// R2 challenger palette: the cloth went dark and saturated so the sprites
+// (also saturated, thick ink outlines) punch off it instead of washing out.
 export const PALETTE = {
-  ink: '#0a0f0c',
-  ink2: '#101a14',
-  jade: '#2fae7d',
-  jadeDeep: '#177a52',
-  jadePale: '#8fe3bd',
-  cream: '#efe6cf',
-  creamDim: '#b9ac8d',
-  gold: '#e8b93c',
-  goldHot: '#ffd94d',
-  ember: '#e2603c',
-  violet: '#9a6ee8',
-  moth: '#c9b8ff',
+  ink: '#050807',
+  ink2: '#0a120d',
+  jade: '#12c978',
+  jadeDeep: '#0a5c38',
+  jadePale: '#5ff5b0',
+  cream: '#fff3d6',
+  creamDim: '#cbbd97',
+  gold: '#ffb300',
+  goldHot: '#ffe14d',
+  ember: '#ff3d1e',
+  violet: '#8b3dff',
+  moth: '#b26bff',
 };
 
 // 4 weaving seasons x 2 patterns = 8 looms. Each loom is a realm the run
@@ -41,11 +43,11 @@ export const LOOMS = [
 // Sprite kinds. value = base points when cinched. bite = thread damage per
 // second while chewing a loop. speed = pixels per second at wave 1.
 export const SPRITES = {
-  firefly: { name: 'FIREFLY', value: 100, bite: 0, speed: 46, radius: 16, color: '#ffd94d' },
-  moth: { name: 'MOTH', value: 200, bite: 2, speed: 58, radius: 20, color: '#c9b8ff' },
-  beetle: { name: 'BEETLE', value: 350, bite: 6, speed: 34, radius: 24, color: '#e2603c' },
-  wisp: { name: 'WISP', value: 500, bite: 4, speed: 74, radius: 18, color: '#8fe3bd' },
-  gnat: { name: 'GNAT', value: 60, bite: 1, speed: 88, radius: 12, color: '#efe6cf' },
+  firefly: { name: 'FIREFLY', value: 100, bite: 0, speed: 46, radius: 17, color: '#ffe600' },
+  moth: { name: 'MOTH', value: 200, bite: 2, speed: 58, radius: 22, color: '#b26bff' },
+  beetle: { name: 'BEETLE', value: 350, bite: 6, speed: 34, radius: 26, color: '#ff3d1e' },
+  wisp: { name: 'WISP', value: 500, bite: 4, speed: 74, radius: 20, color: '#00ffa3' },
+  gnat: { name: 'GNAT', value: 60, bite: 1, speed: 88, radius: 13, color: '#ffffff' },
 };
 
 // 15 draftable weaves. Each draft offers 3; the player takes 1.
@@ -70,11 +72,11 @@ export const WEAVES = [
 // Bosses, one per season block. Moth Queen has 3 phases; the other two
 // are single-phase brutes that guard the later looms.
 export const BOSSES = [
-  { id: 'moth-queen', name: 'MOTH QUEEN', phases: 3, hp: 9, value: 5000, color: '#c9b8ff',
+  { id: 'moth-queen', name: 'MOTH QUEEN', phases: 3, hp: 9, value: 5000, color: '#b26bff',
     phaseNames: ['SWARM CALL', 'THREAD CUT', 'COCOON'] },
-  { id: 'ember-beetle-king', name: 'EMBER KING', phases: 1, hp: 12, value: 8000, color: '#e2603c',
+  { id: 'ember-beetle-king', name: 'EMBER KING', phases: 1, hp: 12, value: 8000, color: '#ff3d1e',
     phaseNames: ['EMBER CHARGE'] },
-  { id: 'winter-wisp-matriarch', name: 'WISP MATRIARCH', phases: 2, hp: 10, value: 12000, color: '#8fc7e8',
+  { id: 'winter-wisp-matriarch', name: 'WISP MATRIARCH', phases: 2, hp: 10, value: 12000, color: '#00c2ff',
     phaseNames: ['FROST VEIL', 'SHATTER'] },
 ];
 

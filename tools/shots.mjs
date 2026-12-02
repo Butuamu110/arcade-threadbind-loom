@@ -48,6 +48,10 @@ async function shot(style, pose, out) {
   await page.goto(base + '?style=' + style, { waitUntil: 'load' });
   await page.waitForTimeout(400);
   await page.evaluate((p) => window.__loom[p](), pose);
+  // The needle follows the mouse every frame, so for the cover pose park
+  // the mouse at the loop's lower-right rim — the needle (ringed as YOU)
+  // lands there instead of hiding behind the boss at centre field.
+  if (pose === 'poseCover') await page.mouse.move(1015, 520);
   await page.waitForTimeout(500);
   await page.screenshot({ path: out, type: 'jpeg', quality: 88 });
   console.log('wrote', out);

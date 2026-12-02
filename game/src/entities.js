@@ -89,7 +89,9 @@ export function makeBoss(rng, def, wave) {
     y: PLAY.y + 110,
     vx: 30, vy: 0,
     speed: 42 + wave * 2,
-    radius: 56,
+    // R2: the Moth Queen is 1.5x her R1 size (56 -> 84) so her winged
+    // silhouette dominates the cover; the other bosses keep their size.
+    radius: def.id === 'moth-queen' ? 84 : 56,
     hp: def.hp,
     maxHp: def.hp,
     phase: 1,

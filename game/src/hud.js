@@ -81,6 +81,32 @@ export function drawHud(r, game) {
     ctx.fillText('COMBO x' + game.combo, 640, 72);
   }
 
+  // Boss plate INTEGRATED into the top HUD bar (R2): name, phase and HP
+  // sit inside the black top bar between lives and score — never a
+  // floating bar over the playfield again.
+  if (game.boss) {
+    const bx = 176, bw = 300;
+    ctx.fillStyle = 'rgba(139,61,255,0.28)';
+    ctx.fillRect(bx, 8, bw, 60);
+    ctx.strokeStyle = game.boss.def.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, 8, bw, 60);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.cream;
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText('★ ' + game.boss.name + ' · PHASE ' + game.boss.phase + '/' + game.boss.phases, bx + 10, 30);
+    ctx.fillStyle = PALETTE.creamDim;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(game.boss.phaseNames[game.boss.phase - 1], bx + 10, 46);
+    ctx.fillStyle = PALETTE.ink2;
+    ctx.fillRect(bx + 10, 52, bw - 20, 9);
+    ctx.fillStyle = game.boss.def.color;
+    ctx.fillRect(bx + 10, 52, (bw - 20) * (game.boss.hp / game.boss.maxHp), 9);
+    ctx.strokeStyle = PALETTE.cream;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 10, 52, bw - 20, 9);
+  }
+
   // Wave + loom, top-right corner.
   ctx.textAlign = 'right';
   ctx.fillStyle = PALETTE.creamDim;

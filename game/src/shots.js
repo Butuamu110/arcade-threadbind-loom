@@ -29,10 +29,12 @@ function scatterSpritesInLoop(game, loop, count) {
   for (let i = 0; i < count; i++) {
     const kind = kinds[i % kinds.length];
     const s = makeSprite(game.rng, kind, game.wave);
-    const a = (i / count) * Math.PI * 2;
-    const rr = 0.45 + ((i * 37) % 40) / 100;
-    s.x = 640 + Math.cos(a) * 260 * rr;
-    s.y = 356 + Math.sin(a) * 150 * rr;
+    // Golden-angle spiral (R2): fills the whole loop disc evenly instead
+    // of bunching every sprite onto one ring where they overlap into mush.
+    const a = i * 2.39996;
+    const rr = 0.16 + 0.78 * Math.sqrt((i + 0.5) / count);
+    s.x = 640 + Math.cos(a) * 285 * rr;
+    s.y = 356 + Math.sin(a) * 165 * rr;
     s.vx = 0; s.vy = 0;
     game.sprites.push(s);
     placed.push(s);
@@ -48,27 +50,34 @@ export function installShotHooks(game) {
       startRun(game);
       game.wave = 9;
       game.loom = loomForWave(9);
-      game.score = 184720;
-      game.combo = 7;
+      game.score = 284720;
+      game.combo = 9;
       game.lives = 3;
       game.sprites = [];
       game.boss = makeBoss(game.rng, BOSSES[0], 9);
       game.boss.phase = 3;
       game.boss.hp = 4;
-      game.boss.x = 640; game.boss.y = 250;
+      game.boss.x = 640; game.boss.y = 262;
       const loop = circleLoop(game, 640, 356, 330, 190, 64);
-      scatterSpritesInLoop(game, loop, 18);
+      // R2 density: 26 sprites caught inside the loop (was 18), all of
+      // them trapped mid-cinch so the gold rope crosses read as action.
+      scatterSpritesInLoop(game, loop, 26);
       // Hold the pose: the loop must survive the screenshot wait, and the
       // boss must not reach the needle while the shot is taken.
       for (const l of game.thread.loops) l.hp = 999;
       game.invulnerable = 10;
-      game.needleX = 1060; game.needleY = 560;
+      // Needle just outside the loop's lower-right rim, ringed as YOU.
+      game.needleX = 1015; game.needleY = 520;
       game.thread.threadHp = 82;
-      game.objectiveTotal = 22;
-      game.objectiveDone = 18;
+      game.cinchFlash = 0.45;
+      game.objectiveTotal = 30;
+      game.objectiveDone = 26;
       game.weaves.owned = ['double-thread', 'steel-knot', 'golden-silk', 'snare-net', 'echo-loop'];
       game.state = 'playing';
-      game.popups = [{ x: 640, y: 130, text: '+12,480  ·  x7 COMBO', color: '#ffd94d', size: 24, life: 5, maxLife: 5 }];
+      game.popups = [
+        { x: 640, y: 130, text: '+24,960  ·  x9 COMBO', color: '#ffe14d', size: 26, life: 5, maxLife: 5 },
+        { x: 400, y: 560, text: 'CINCH!', color: '#ff3d1e', size: 22, life: 5, maxLife: 5 },
+      ];
       return game;
     },
     // Pose the title screen.
